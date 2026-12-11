@@ -24,7 +24,6 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only OR LicenseRef-Gurux-Commercial
 // --------------------------------------------------------------------------
-using Gurux.Compression.Properties;
 using Gurux.Compression.Enums;
 
 namespace Gurux.Compression.Internal;
@@ -66,11 +65,11 @@ internal static class GXV44ExtensionLength
             MaximumStringLength.Value78 => 6,
             MaximumStringLength.Value142 => 7,
             MaximumStringLength.Value255 => 8,
-            _ => throw new InvalidDataException(Resources.Get("InternalInvalidStringLengthOption"))};
+            _ => throw new InvalidDataException(Properties.Resources.InternalInvalidStringLengthOption)};
         int length = reader.Read(width) + 13;
         if (length > (int)maximum - 2)
         {
-            throw new InvalidDataException(Resources.Get("InternalInvalidStringExtensionLength"));
+            throw new InvalidDataException(Properties.Resources.InternalInvalidStringExtensionLength);
         }
 
         return length;

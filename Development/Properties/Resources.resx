@@ -35,4 +35,6 @@
   <data name="OrdinalSizeRange" xml:space="preserve"><value>The ordinal size must be 7 or 8 bits.</value></data>
   <data name="ReadableStreamRequired" xml:space="preserve"><value>Stream must be readable.</value></data>
   <data name="WritableStreamRequired" xml:space="preserve"><value>Stream must be writable.</value></data>
+  <data name="DecoderPacketTrailingData" xml:space="preserve"><value>An independent V.44 packet must end after FLUSH padding.</value></data>
+  <data name="DecoderPacketReinit" xml:space="preserve"><value>REINIT is not permitted in independent V.44 packets.</value></data>
 </root>

@@ -24,7 +24,6 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only OR LicenseRef-Gurux-Commercial
 // --------------------------------------------------------------------------
-using Gurux.Compression.Properties;
 
 namespace Gurux.Compression.Internal;
 
@@ -63,7 +62,7 @@ internal sealed class GXV44Table<T>(int capacity)
     {
         if (Count == _items.Length)
         {
-            throw new InvalidOperationException(Resources.Get("InternalDictionaryCapacityExceeded"));
+            throw new InvalidOperationException(Properties.Resources.InternalDictionaryCapacityExceeded);
         }
 
         _items[Count++] = item;

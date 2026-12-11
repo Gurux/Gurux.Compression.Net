@@ -29,7 +29,6 @@ using Gurux.Compression.Internal;
 using System.ComponentModel;
 using System.Text;
 using System.Buffers;
-using Gurux.Compression.Properties;
 
 namespace Gurux.Compression
 {
@@ -156,7 +155,7 @@ namespace Gurux.Compression
             trace(snapshot);
             if (snapshot.Stop)
             {
-                throw new OperationCanceledException(Resources.Get("DecompressionStoppedTrace"));
+                throw new OperationCanceledException(Properties.Resources.DecompressionStoppedTrace);
             }
         }
 
@@ -195,7 +194,7 @@ namespace Gurux.Compression
                 }
                 else if (it != ' ' && it != '\r' && it != '\n' && it != '-' && it != '{' && it != '}')
                 {
-                    throw new ArgumentException(Resources.Format("InvalidBinaryCharacter", it));
+                    throw new ArgumentException(string.Format(Properties.Resources.InvalidBinaryCharacter, it));
                 }
             }
 
@@ -224,17 +223,17 @@ namespace Gurux.Compression
             }
             else
             {
-                throw new InvalidDataException(Resources.Get("DecoderSpecialPreviousToken"));
+                throw new InvalidDataException(Properties.Resources.DecoderSpecialPreviousToken);
             }
         }
 
-        /// <summary>Appends one decoded byte while enforcing the negotiated history limit.</summary>
+        /// <summary>Appends one decoded byte, enforcing the history limit only in Stream mode.</summary>
         /// <param name="value">Decoded byte to append to the current history.</param>
         private void AppendHistory(byte value)
         {
-            if (_history.WrittenCount >= _options.HistoryLimit)
+            if (_options.Mode == CompressionMode.Stream && _history.WrittenCount >= _options.HistoryLimit)
             {
-                throw new InvalidDataException(Resources.Get("DecoderHistoryOverflow"));
+                throw new InvalidDataException(Properties.Resources.DecoderHistoryOverflow);
             }
 
             _history.GetSpan(1)[0] = value;
@@ -394,17 +393,17 @@ namespace Gurux.Compression
         {
             if (codeword < 4 || codeword >= _options.MaxCodewords || codeword > _nextCodeword)
             {
-                throw new InvalidDataException(Resources.Format("DecoderCodewordOutOfRange", codeword, 4 + _strings.Count));
+                throw new InvalidDataException(string.Format(Properties.Resources.DecoderCodewordOutOfRange, codeword, 4 + _strings.Count));
             }
 
             if (codeword == _nextCodeword && (_previousType != Operation.Ordinal && _previousType != Operation.Codeword))
             {
-                throw new InvalidDataException(Resources.Get("DecoderUncreatedRequiresPrevious"));
+                throw new InvalidDataException(Properties.Resources.DecoderUncreatedRequiresPrevious);
             }
 
             if (codeword == _nextCodeword && _previousType == Operation.Codeword && GetStringLength(_previousCodeword) >= (int)_options.MaximumStringLength)
             {
-                throw new InvalidDataException(Resources.Get("DecoderUncreatedExceedsMaximum"));
+                throw new InvalidDataException(Properties.Resources.DecoderUncreatedExceedsMaximum);
             }
 
             int outputStart = _history.WrittenCount;
@@ -432,12 +431,12 @@ namespace Gurux.Compression
         {
             if (_previousType != Operation.Codeword)
             {
-                throw new InvalidDataException(Resources.Get("DecoderExtensionRequiresCodeword"));
+                throw new InvalidDataException(Properties.Resources.DecoderExtensionRequiresCodeword);
             }
 
             if (_strings.Count <= _previousCodeword - 4)
             {
-                throw new InvalidDataException(Resources.Format("DecoderPreviousCodewordNotFound", _previousCodeword));
+                throw new InvalidDataException(string.Format(Properties.Resources.DecoderPreviousCodewordNotFound, _previousCodeword));
             }
 
             var entry = _strings[_previousCodeword - 4];
@@ -446,7 +445,7 @@ namespace Gurux.Compression
             {
                 if (source + i >= _history.WrittenCount)
                 {
-                    throw new InvalidDataException(Resources.Get("DecoderHistoryUnderflow"));
+                    throw new InvalidDataException(Properties.Resources.DecoderHistoryUnderflow);
                 }
 
                 AppendHistory(_history.WrittenSpan[source + i]);
@@ -481,7 +480,7 @@ namespace Gurux.Compression
             return output.ToArray();
         }
 
-        /// <summary>Decompresses a complete V.44 stream, leaving both streams open.</summary>
+        /// <summary>Decompresses a complete V.44 stream or one independent packet, leaving both streams open.</summary>
         /// <remarks>Completed history blocks may be written before a later malformed token is detected.</remarks>
         /// <param name="input">Source bytes or readable stream to process.</param>
         /// <param name="output">Writable destination that remains open after processing.</param>
@@ -501,17 +500,17 @@ namespace Gurux.Compression
             ArgumentNullException.ThrowIfNull(output);
             if (!input.CanRead)
             {
-                throw new ArgumentException(Resources.Get("ReadableStreamRequired"), nameof(input));
+                throw new ArgumentException(Properties.Resources.ReadableStreamRequired, nameof(input));
             }
 
             if (!output.CanWrite)
             {
-                throw new ArgumentException(Resources.Get("WritableStreamRequired"), nameof(output));
+                throw new ArgumentException(Properties.Resources.WritableStreamRequired, nameof(output));
             }
 
             if (ReferenceEquals(input, output))
             {
-                throw new ArgumentException(Resources.Get("DifferentStreamsRequired"));
+                throw new ArgumentException(Properties.Resources.DifferentStreamsRequired);
             }
 
             ResetDictionaries();
@@ -540,7 +539,7 @@ namespace Gurux.Compression
                             int extension = GXV44ExtensionLength.Read(ref reader, _options.MaximumStringLength);
                             if (GetStringLength(_previousCodeword) + extension > (int)_options.MaximumStringLength)
                             {
-                                throw new InvalidDataException(Resources.Get("DecoderExtendedExceedsMaximum"));
+                                throw new InvalidDataException(Properties.Resources.DecoderExtendedExceedsMaximum);
                             }
 
                             ProcessStringExtension(extension);
@@ -560,9 +559,13 @@ namespace Gurux.Compression
                     switch (code)
                     {
                         case 0:
-                            throw new InvalidDataException(Resources.Get("DecoderUnsupportedTransparent"));
+                            throw new InvalidDataException(Properties.Resources.DecoderUnsupportedTransparent);
                         case 1:
                             reader.Align();
+                            if (_options.Mode == CompressionMode.Packet && reader.TryPeek(out _))
+                            {
+                                throw new InvalidDataException(Properties.Resources.DecoderPacketTrailingData);
+                            }
                             output.Write(_history.WrittenSpan[written..]);
                             written = _history.WrittenCount;
                             NotifyTrace(args, Operation.Flush, null, _history, TraceIndex(reader));
@@ -571,14 +574,14 @@ namespace Gurux.Compression
                         case 2:
                             if (!reader.TryPeek(out int nextPrefix))
                             {
-                                throw new InvalidDataException(Resources.Get("DecoderStepUpMissingToken"));
+                                throw new InvalidDataException(Properties.Resources.DecoderStepUpMissingToken);
                             }
 
                             if (nextPrefix == 0)
                             {
                                 if (OrdinalSize == 8)
                                 {
-                                    throw new InvalidDataException(Resources.Get("DecoderOrdinalWidthExceeded"));
+                                    throw new InvalidDataException(Properties.Resources.DecoderOrdinalWidthExceeded);
                                 }
 
                                 ++OrdinalSize;
@@ -589,7 +592,7 @@ namespace Gurux.Compression
                                 int maxBits = System.Numerics.BitOperations.Log2((uint)(_options.MaxCodewords - 1)) + 1;
                                 if (CodewordSize >= Math.Max(_options.DefaultCodewordSize, maxBits))
                                 {
-                                    throw new InvalidDataException(Resources.Get("DecoderCodewordWidthExceeded"));
+                                    throw new InvalidDataException(Properties.Resources.DecoderCodewordWidthExceeded);
                                 }
 
                                 ++CodewordSize;
@@ -598,6 +601,10 @@ namespace Gurux.Compression
 
                             break;
                         case 3:
+                            if (_options.Mode == CompressionMode.Packet)
+                            {
+                                throw new InvalidDataException(Properties.Resources.DecoderPacketReinit);
+                            }
                             output.Write(_history.WrittenSpan[written..]);
                             written = 0;
                             ResetDictionaries();
@@ -614,7 +621,7 @@ namespace Gurux.Compression
 
                 if (!endedWithFlush)
                 {
-                    throw new InvalidDataException(Resources.Get("DecoderRequiresFlush"));
+                    throw new InvalidDataException(Properties.Resources.DecoderRequiresFlush);
                 }
             }
             catch (InvalidDataException ex)
@@ -623,7 +630,7 @@ namespace Gurux.Compression
                 throw;
             }
 
-            NotifyTrace(args, Operation.End, Resources.Get("DecompressionEnded"), _history, TraceIndex(reader));
+            NotifyTrace(args, Operation.End, Properties.Resources.DecompressionEnded, _history, TraceIndex(reader));
         }
 
         /// <summary>Clamps the compressed bit position to the integer range of trace arguments.</summary>

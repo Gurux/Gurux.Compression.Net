@@ -24,7 +24,6 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only OR LicenseRef-Gurux-Commercial
 // --------------------------------------------------------------------------
-using Gurux.Compression.Properties;
 
 namespace Gurux.Compression.Internal;
 
@@ -80,7 +79,7 @@ internal sealed class GXV44BitReader(Stream input) : IGXV44BitReader
             int next = input.ReadByte();
             if (next < 0)
             {
-                throw new InvalidDataException(Resources.Format("InternalTruncatedToken", Position + _available));
+                throw new InvalidDataException(string.Format(Properties.Resources.InternalTruncatedToken, Position + _available));
             }
 
             _buffer |= (uint)next << _available;
@@ -101,7 +100,7 @@ internal sealed class GXV44BitReader(Stream input) : IGXV44BitReader
         int padding = (int)((8 - Position % 8) % 8);
         if (padding != 0 && Read(padding) != 0)
         {
-            throw new InvalidDataException(Resources.Format("InternalNonzeroFlushPadding", Position));
+            throw new InvalidDataException(string.Format(Properties.Resources.InternalNonzeroFlushPadding, Position));
         }
     }
 }

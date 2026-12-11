@@ -38,15 +38,50 @@ var encoder = new GXV44Encoder(options);
 var decoder = new GXV44Decoder(options);
 ```
 
+## Independent packets (DLMS/COSEM)
+
+Select Packet mode when each PDU must be compressed and decompressed independently:
+
+```csharp
+using Gurux.Compression.Enums;
+
+var options = new GXv44Options { Mode = CompressionMode.Packet };
+var encoder = new GXV44Encoder(options);
+var decoder = new GXV44Decoder(options);
+byte[] compressedPdu = encoder.Compress(pdu);
+byte[] restoredPdu = decoder.Decompress(compressedPdu);
+```
+
+Each call handles one complete packet with a fresh dictionary and ends with FLUSH
+and zero padding. Packets can be decoded in any order, including with a fresh
+decoder. When the dictionary fills, existing strings remain usable and no new
+entries are added. Packet mode does not emit REINIT. Its decoder rejects REINIT,
+missing FLUSH, invalid padding and any bytes following the packet's terminal FLUSH.
+
+`HistoryLimit` applies only to Stream mode. Packet mode retains the entire packet
+as history. The `Stream` overloads also process one packet per call; packet
+encoding buffers all remaining input, so pass a stream limited to one PDU.
+Packet boundaries refer to DLMS PDUs rather than individual HDLC fragments.
+
+`Mode` defaults to `CompressionMode.Packet`. Set `Mode = CompressionMode.Stream`
+explicitly to use bounded history and REINIT controls.
+Other option defaults remain unchanged; both peers must use matching dictionary,
+string-length and bit-width settings. The caller handles DLMS framing, encryption
+and signaling whether a PDU is compressed. The encoder always returns compressed
+data; choosing to send the original PDU when compression increases its size is
+the caller's responsibility.
+
 ## Files and streams
 
 ```csharp
 using var source = File.OpenRead("input.bin");
 using var destination = File.Create("input.v44");
-new GXV44Encoder().Compress(source, destination);
+var options = new GXv44Options { Mode = CompressionMode.Stream };
+new GXV44Encoder(options).Compress(source, destination);
 ```
 
-Use `GXV44Decoder.Decompress(source, destination)` to restore a compressed stream.
+Use `new GXV44Decoder(options).Decompress(source, destination)` with the same
+Stream options to restore the compressed stream.
 The component leaves both streams open. Use separate input and output streams.
 Instances must be used by one operation at a time.
 

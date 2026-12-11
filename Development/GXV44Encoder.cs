@@ -28,7 +28,6 @@ using Gurux.Compression.Enums;
 using Gurux.Compression.Internal;
 using System.ComponentModel;
 using System.Text;
-using Gurux.Compression.Properties;
 
 namespace Gurux.Compression
 {
@@ -337,7 +336,7 @@ namespace Gurux.Compression
             trace(snapshot);
             if (snapshot.Stop)
             {
-                throw new OperationCanceledException(Resources.Get("CompressionStoppedTrace"));
+                throw new OperationCanceledException(Properties.Resources.CompressionStoppedTrace);
             }
         }
 
@@ -372,10 +371,12 @@ namespace Gurux.Compression
         /// <param name="count">Number of consumed input bytes to add to the history cursor.</param>
         private void AdvanceHistory(ref EncodingState state, uint count = 1)
         {
-            uint remaining = (uint)_options.HistoryLimit - (state.History - (uint)state.HistoryStart);
+            uint remaining = _options.Mode == CompressionMode.Packet
+                ? (uint)state.InputEnd - state.History
+                : (uint)_options.HistoryLimit - (state.History - (uint)state.HistoryStart);
             if (count > remaining)
             {
-                throw new InvalidOperationException(Resources.Get("EncoderHistoryOverflow"));
+                throw new InvalidOperationException(Properties.Resources.EncoderHistoryOverflow);
             }
 
             state.History += count;
@@ -578,7 +579,8 @@ namespace Gurux.Compression
             return _compressed.Array();
         }
 
-        /// <summary>Compresses a stream using bounded input blocks; leaves both streams open.</summary>
+        /// <summary>Compresses a complete stream or one independent packet; leaves both streams open.</summary>
+        /// <remarks>Stream mode uses bounded input blocks. Packet mode buffers the entire remaining input as one packet.</remarks>
         /// <param name="input">Source bytes or readable input stream.</param>
         /// <param name="output">Writable destination that remains open after processing.</param>
         /// <exception cref="ArgumentNullException">An input or output stream is null.</exception>
@@ -590,17 +592,29 @@ namespace Gurux.Compression
             ArgumentNullException.ThrowIfNull(output);
             if (!input.CanRead)
             {
-                throw new ArgumentException(Resources.Get("ReadableStreamRequired"), nameof(input));
+                throw new ArgumentException(Properties.Resources.ReadableStreamRequired, nameof(input));
             }
 
             if (!output.CanWrite)
             {
-                throw new ArgumentException(Resources.Get("WritableStreamRequired"), nameof(output));
+                throw new ArgumentException(Properties.Resources.WritableStreamRequired, nameof(output));
             }
 
             if (ReferenceEquals(input, output))
             {
-                throw new ArgumentException(Resources.Get("DifferentStreamsRequired"));
+                throw new ArgumentException(Properties.Resources.DifferentStreamsRequired);
+            }
+
+            if (_options.Mode == CompressionMode.Packet)
+            {
+                // Packet matching uses the original packet as history, across the entire input.
+                using var packet = new MemoryStream();
+                input.CopyTo(packet);
+                CompressBlock(packet.GetBuffer(), checked((int)packet.Length), true);
+                var packetWriter = new GXV44BitWriter(output);
+                packetWriter.Write(_compressed);
+                packetWriter.Align();
+                return;
             }
 
             byte[] block = new byte[Math.Min(_options.HistoryLimit, 65536)];
@@ -661,7 +675,7 @@ namespace Gurux.Compression
             _nodes.Clear();
             var state = new EncodingState
             {
-                InputEnd = Math.Min(inputLength, _options.HistoryLimit)
+                InputEnd = _options.Mode == CompressionMode.Packet ? inputLength : Math.Min(inputLength, _options.HistoryLimit)
             };
             NotifyTrace(args, Operation.Start, null, 0);
             GXV44EncoderEntry node;
@@ -670,7 +684,8 @@ namespace Gurux.Compression
             int i = 0;
             while (i < inputLength)
             {
-                if (i == state.InputEnd || 4 + _nodes.Count >= _options.MaxCodewords)
+                if (_options.Mode == CompressionMode.Stream &&
+                    (i == state.InputEnd || 4 + _nodes.Count >= _options.MaxCodewords))
                 {
                     state.InputEnd = inputLength;
                     Reinitialize(i, args, ref state);
@@ -678,6 +693,7 @@ namespace Gurux.Compression
                 }
 
                 byte ch = input[i];
+                bool canAdd = 4 + _nodes.Count < _options.MaxCodewords;
                 AdvanceHistory(ref state);
                 var rootChild = _rootArray[ch];
                 if (rootChild == 0)
@@ -686,8 +702,11 @@ namespace Gurux.Compression
                     previous = Operation.Ordinal;
                     node = new GXV44EncoderEntry((UInt16)(4 + _nodes.Count), (1 + i), 1);
                     node.SetDiagnosticData(input, i, 1, _options.Hex);
-                    _nodes.Add(node);
-                    if (i + 1 < inputLength)
+                    if (canAdd)
+                    {
+                        _nodes.Add(node);
+                    }
+                    if (canAdd && i + 1 < inputLength)
                     {
                         // Capacity is checked at the next token boundary.
                         AddRootChild(ch, node.Codeword);
@@ -705,9 +724,12 @@ namespace Gurux.Compression
                     previous = Operation.Ordinal;
                     node = new GXV44EncoderEntry((UInt16)(4 + _nodes.Count), (1 + i), 1);
                     node.SetDiagnosticData(input, i, 1, _options.Hex);
-                    _nodes.Add(node);
+                    if (canAdd)
+                    {
+                        _nodes.Add(node);
+                    }
                     NotifyTrace(args, Operation.Ordinal, node, i);
-                    if (i + 1 < inputLength)
+                    if (canAdd && i + 1 < inputLength)
                     {
                         // Capacity is checked at the next token boundary.
                         AddSiblingUnderRoot(ch, node);
@@ -747,8 +769,11 @@ namespace Gurux.Compression
                         Type = Operation.StringExtension
                     };
                     node.SetDiagnosticData(input, i, match.TotalStringLength + extensionLength, _options.Hex);
-                    AddChildSegment(ref matchedNode, node);
-                    _nodes.Add(node);
+                    if (canAdd)
+                    {
+                        AddChildSegment(ref matchedNode, node);
+                        _nodes.Add(node);
+                    }
                     WriteString(matchedNode.Codeword, extensionLength);
                     NotifyTrace(args, Operation.Processing, matchedNode.Codeword, 0);
                     if (extensionLength > 0)
@@ -780,7 +805,7 @@ namespace Gurux.Compression
                         node.SetDiagnosticData(input, i, match.TotalStringLength, _options.Hex);
                     }
 
-                    if (match.TotalStringLength < (int)_options.MaximumStringLength)
+                    if (canAdd && match.TotalStringLength < (int)_options.MaximumStringLength)
                     {
                         AddChildSegment(ref matchedNode, node);
                         _nodes.Add(node);

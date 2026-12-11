@@ -25,7 +25,6 @@
 // SPDX-License-Identifier: GPL-2.0-only OR LicenseRef-Gurux-Commercial
 // --------------------------------------------------------------------------
 using System.Text;
-using Gurux.Compression.Properties;
 
 namespace Gurux.Compression
 {
@@ -193,7 +192,7 @@ namespace Gurux.Compression
                 }
                 else if (!char.IsWhiteSpace(bit))
                 {
-                    throw new ArgumentException(Resources.Get("BitBufferExpectedDigits"), nameof(bitString));
+                    throw new ArgumentException(Properties.Resources.BitBufferExpectedDigits, nameof(bitString));
                 }
             }
         }

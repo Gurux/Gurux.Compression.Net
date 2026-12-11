@@ -27,13 +27,16 @@
 using Gurux.Compression.Enums;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
-using Gurux.Compression.Properties;
 
 namespace Gurux.Compression
 {
     /// <summary>Configures dictionary bounds, bit widths, string extension limits and diagnostics.</summary>
     public sealed class GXv44Options
     {
+        /// <summary>Gets or sets the compression method, defaulting to Packet. Each Packet call handles one complete independent packet.</summary>
+        [DefaultValue(CompressionMode.Packet)]
+        public CompressionMode Mode { get; set; } = CompressionMode.Packet;
+
         /// <summary>
         /// Initial codeword width in bits, before any STEPUP control.
         /// </summary>
@@ -51,7 +54,7 @@ namespace Gurux.Compression
         /// In standard : C2
         /// </remarks>
         [DefaultValue(6)]
-        [Range(6, 16, ErrorMessageResourceType = typeof(Resources), ErrorMessageResourceName = nameof(Resources.CodewordSizeRange))]
+        [Range(6, 16, ErrorMessageResourceType = typeof(Properties.Resources), ErrorMessageResourceName = nameof(Properties.Resources.CodewordSizeRange))]
         public int DefaultCodewordSize
         {
             get
@@ -63,7 +66,7 @@ namespace Gurux.Compression
             {
                 if (value < 6 || value > 16)
                 {
-                    throw new ArgumentOutOfRangeException(nameof(value), Resources.CodewordSizeRange);
+                    throw new ArgumentOutOfRangeException(nameof(value), Properties.Resources.CodewordSizeRange);
                 }
 
                 _defaultCodewordSize = value;
@@ -88,7 +91,7 @@ namespace Gurux.Compression
             {
                 if (value < 7 || value > 8)
                 {
-                    throw new ArgumentOutOfRangeException(nameof(value), Resources.Get("OrdinalSizeRange"));
+                    throw new ArgumentOutOfRangeException(nameof(value), Properties.Resources.OrdinalSizeRange);
                 }
 
                 _defaultOrdinalSize = value;
@@ -108,7 +111,7 @@ namespace Gurux.Compression
         ///  </remarks>
         public MaximumStringLength MaximumStringLength { get; set; } = MaximumStringLength.Value255;
 
-        /// <summary>Gets or sets the maximum history bytes between reinitializations; at least 512.</summary>
+        /// <summary>Gets or sets the maximum history bytes between reinitializations in Stream mode; at least 512. Ignored in Packet mode.</summary>
         public int HistoryLimit { get; set; } = 3072; // N8
 
         /// <summary>
@@ -125,9 +128,14 @@ namespace Gurux.Compression
         }
 
         /// <summary>Checks the configured dictionary, history and supported string-length limits.</summary>
-        /// <exception cref="ArgumentOutOfRangeException">The dictionary has fewer than 256 entries, the history has fewer than 512 bytes, or the maximum string length is unsupported.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The mode or maximum string length is unsupported, the dictionary has fewer than 256 entries, or Stream history has fewer than 512 bytes.</exception>
         public void Validate()
         {
+            if (!Enum.IsDefined(Mode))
+            {
+                throw new ArgumentOutOfRangeException(nameof(Mode));
+            }
+
             if (MaxCodewords < 256)
             {
                 throw new ArgumentOutOfRangeException(nameof(MaxCodewords));
@@ -138,7 +146,7 @@ namespace Gurux.Compression
                 throw new ArgumentOutOfRangeException(nameof(MaximumStringLength));
             }
 
-            if (HistoryLimit < 512)
+            if (Mode == CompressionMode.Stream && HistoryLimit < 512)
             {
                 throw new ArgumentOutOfRangeException(nameof(HistoryLimit));
             }
